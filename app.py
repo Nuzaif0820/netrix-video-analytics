@@ -12,13 +12,14 @@ from config import (
     LOGS_DIR,
 )
 from database.repository import NetrixRepository
-from ui.components import render_app_header, render_sidebar_brand
+from ui.components import render_sidebar_brand
 from ui.dashboard import (
     render_event_history_screen,
     render_overview_dashboard,
     render_settings_about_screen,
     render_video_analysis_screen,
 )
+from ui.live_monitor import render_live_monitor_screen
 from ui.styles import apply_netrix_theme
 from utils.helpers import ensure_runtime_dirs
 from utils.logging_config import setup_logging
@@ -67,8 +68,13 @@ def main() -> None:
             device=device,
         )
     elif screen == "Live Monitoring":
-        render_app_header("Live Monitoring", source_label="Camera Stream", session_state="pending M7")
-        st.info("Live camera & experimental traffic rules module will be enabled in Milestone 7.")
+        render_live_monitor_screen(
+            repo=repo,
+            model_name=model_name,
+            confidence=confidence,
+            selected_classes=selected_classes,
+            device=device,
+        )
     elif screen == "Event History":
         render_event_history_screen(repo)
     else:
