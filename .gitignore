@@ -1,0 +1,61 @@
+# Python & virtual environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Model weights
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+models/*
+!models/.gitkeep
+
+# Databases & local state
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+data/*
+!data/.gitkeep
+
+# Videos, snapshots & temp media
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.flv
+snapshots/
+uploads/
+tmp/
+temp/
+
+# Secrets, camera credentials & logs
+.env
+.env.*
+*.pem
+*.key
+secrets/
+*credentials*
+cameras.json
+camera_config.json
+*.log
+logs/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
