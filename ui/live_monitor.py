@@ -61,7 +61,7 @@ def render_live_monitor_screen(
     # 1. Camera source selection & local saved sources (credentials stripped before SQLite storage)
     saved_cams = repo.list_camera_sources(only_enabled=True)
     with st.expander("Camera Source Configuration & Connection Test", expanded=True):
-        c1, c2 = st.columns([2, 1])
+        c1, c2 = st.columns([3, 2])
         with c1:
             source_mode = st.radio("Source Type", ["Local Webcam", "RTSP / HTTP Stream"], horizontal=True)
             if source_mode == "Local Webcam":
@@ -77,14 +77,13 @@ def render_live_monitor_screen(
                 src_type = "rtsp"
         with c2:
             cam_name = st.text_input("Camera Label", value="Traffic Cam 01")
-            b_test, b_save = st.columns(2)
-            if b_test.button("Test Connection", use_container_width=True):
+            if st.button("Test Connection", use_container_width=True):
                 ok, msg, _ = test_stream_connection(raw_source)
                 if ok:
                     st.success(msg)
                 else:
                     st.error(msg)
-            if b_save.button("Save Source", use_container_width=True):
+            if st.button("Save Source", use_container_width=True):
                 val = validate_stream_source(raw_source)
                 if not val.valid:
                     st.error(val.error)

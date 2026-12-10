@@ -2,24 +2,25 @@
 
 from typing import Any, Dict, Sequence
 
+import pandas as pd  # noqa: F401 - Ensure pandas is fully initialized for Plotly validators
 import plotly.graph_objects as go
 
 from config import THEME_COLORS
 from core.analytics import TimeSeriesPoint
 
 
-def _base_layout(title: str, height: int = 290) -> Dict[str, Any]:
+def _base_layout(title: str, height: int = 310) -> Dict[str, Any]:
     c = THEME_COLORS
     return dict(
-        title=dict(text=title, font=dict(size=14, color=c["text_primary"])),
+        title=dict(text=title, font=dict(size=14, color=c["text_primary"]), x=0.02, y=0.96),
         height=height,
-        margin=dict(l=35, r=20, t=42, b=35),
+        margin=dict(l=40, r=20, t=46, b=64),
         paper_bgcolor=c["bg_card"],
         plot_bgcolor=c["bg_secondary"],
         font=dict(color=c["text_primary"], size=12),
         xaxis=dict(gridcolor=c["border"], zerolinecolor=c["border"]),
         yaxis=dict(gridcolor=c["border"], zerolinecolor=c["border"]),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+        legend=dict(orientation="h", yanchor="top", y=-0.24, xanchor="center", x=0.5),
     )
 
 

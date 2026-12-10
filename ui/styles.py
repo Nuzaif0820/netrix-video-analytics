@@ -15,9 +15,34 @@ def apply_netrix_theme() -> None:
             background-color: {c["bg_primary"]};
             color: {c["text_primary"]};
         }}
+        header[data-testid="stHeader"] {{
+            background-color: {c["bg_primary"]};
+        }}
         section[data-testid="stSidebar"] {{
             background-color: {c["bg_secondary"]};
             border-right: 1px solid {c["border"]};
+        }}
+        .stButton > button, .stDownloadButton > button {{
+            background-color: {c["bg_card"]} !important;
+            color: {c["text_primary"]} !important;
+            border: 1px solid {c["accent_cyan"]}66 !important;
+            border-radius: 8px !important;
+            font-weight: 600 !important;
+            white-space: nowrap !important;
+        }}
+        .stButton > button:hover, .stDownloadButton > button:hover {{
+            border-color: {c["accent_cyan"]} !important;
+            background-color: {c["border"]} !important;
+            color: #FFFFFF !important;
+        }}
+        .stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"] {{
+            background: linear-gradient(135deg, #0891B2 0%, {c["accent_teal"]} 100%) !important;
+            color: #FFFFFF !important;
+            border: 1px solid {c["accent_cyan"]} !important;
+        }}
+        .stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover {{
+            background: linear-gradient(135deg, {c["accent_cyan"]} 0%, {c["accent_teal"]} 100%) !important;
+            color: #FFFFFF !important;
         }}
         .netrix-header {{
             background: linear-gradient(135deg, {c["bg_secondary"]} 0%, {c["bg_card"]} 100%);

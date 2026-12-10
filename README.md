@@ -28,6 +28,14 @@ Modular Python computer-vision platform for offline video detection, **ByteTrack
 
 ---
 
+## Dashboard Preview
+
+<p align="center">
+  <img src="assets/screenshots/dashboard_overview.png" alt="NETRIX Dashboard Overview" width="760">
+</p>
+
+---
+
 ## System Architecture
 
 ```mermaid

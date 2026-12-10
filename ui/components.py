@@ -17,26 +17,21 @@ def render_app_header(
 ) -> None:
     """Render top status header displaying active source and session state."""
     badge_html = f'<span class="netrix-pill">{escape(extra_badge)}</span>' if extra_badge else ""
-    st.markdown(
-        f"""
-        <div class="netrix-header">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-                <div>
-                    <div class="netrix-header-title">NETRIX · {escape(screen_title)}</div>
-                    <div class="netrix-header-sub">
-                        Source: <strong>{escape(source_label)}</strong> &nbsp;|&nbsp;
-                        Session: <strong>{escape(session_state)}</strong>
-                    </div>
-                </div>
-                <div>
-                    {badge_html}
-                    <span class="netrix-pill">Analytics Only · Non-Identity</span>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    html = (
+        '<div class="netrix-header">'
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">'
+        "<div>"
+        f'<div class="netrix-header-title">NETRIX · {escape(screen_title)}</div>'
+        '<div class="netrix-header-sub">'
+        f"Source: <strong>{escape(source_label)}</strong> &nbsp;|&nbsp; "
+        f"Session: <strong>{escape(session_state)}</strong>"
+        "</div>"
+        "</div>"
+        f'<div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">{badge_html}<span class="netrix-pill">Analytics Only · Non-Identity</span></div>'
+        "</div>"
+        "</div>"
     )
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def render_kpi_row(metrics: Sequence[Dict[str, str]]) -> None:
@@ -46,35 +41,31 @@ def render_kpi_row(metrics: Sequence[Dict[str, str]]) -> None:
     cols = st.columns(len(metrics))
     for col, item in zip(cols, metrics):
         with col:
-            st.markdown(
-                f"""
-                <div class="netrix-kpi">
-                    <div class="netrix-kpi-label">{escape(item.get("label", ""))}</div>
-                    <div class="netrix-kpi-value">{escape(item.get("value", "0"))}</div>
-                    <div class="netrix-kpi-sub">{escape(item.get("sub", ""))}</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
+            html = (
+                '<div class="netrix-kpi">'
+                f'<div class="netrix-kpi-label">{escape(item.get("label", ""))}</div>'
+                f'<div class="netrix-kpi-value">{escape(item.get("value", "0"))}</div>'
+                f'<div class="netrix-kpi-sub">{escape(item.get("sub", ""))}</div>'
+                "</div>"
             )
+            st.markdown(html, unsafe_allow_html=True)
 
 
 def render_overlay_legend() -> None:
     """Render visual legend explaining annotated video overlays."""
     c = THEME_COLORS
-    st.markdown(
-        f"""
-        <div class="netrix-legend">
-            <strong style="color:{c["text_primary"]};">Overlay Legend:</strong>
-            &nbsp; <span style="color:{c["accent_cyan"]};">■</span> Bounding Box &amp; Track ID (#id class conf)
-            &nbsp;|&nbsp; <span style="color:{c["accent_teal"]};">━━</span> Trajectory Trail
-            &nbsp;|&nbsp; <span style="color:#EAB308;">──</span> Virtual Counting Line
-            &nbsp;|&nbsp; <span style="color:#10B981;">▢</span> Zone (Normal)
-            &nbsp;<span style="color:#F59E0B;">▢</span> Warning
-            &nbsp;<span style="color:#EF4444;">▢</span> High / Candidate Alert
-        </div>
-        """,
-        unsafe_allow_html=True,
+    html = (
+        '<div class="netrix-legend">'
+        f'<strong style="color:{c["text_primary"]};">Overlay Legend:</strong> '
+        f'&nbsp;<span style="color:{c["accent_cyan"]};">■</span> Bounding Box &amp; Track ID (#id class conf) '
+        f'&nbsp;|&nbsp; <span style="color:{c["accent_teal"]};">━━</span> Trajectory Trail '
+        '&nbsp;|&nbsp; <span style="color:#EAB308;">──</span> Virtual Counting Line '
+        '&nbsp;|&nbsp; <span style="color:#10B981;">▢</span> Zone (Normal) '
+        '&nbsp;<span style="color:#F59E0B;">▢</span> Warning '
+        '&nbsp;<span style="color:#EF4444;">▢</span> High / Candidate Alert'
+        "</div>"
     )
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def render_sidebar_brand() -> None:
@@ -122,7 +113,7 @@ def render_event_history_table(
         limit=limit,
     )
 
-    c_left, c_right = st.columns([3, 1])
+    c_left, c_right = st.columns([1.6, 1])
     with c_left:
         st.caption(f"Showing {len(filtered)} persisted event(s).")
     with c_right:

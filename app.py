@@ -1,5 +1,6 @@
 """Main Streamlit entrypoint for NETRIX Intelligent Video Analytics."""
 
+import pandas as pd  # noqa: F401 - Pre-import before ScriptRunner threads use Plotly
 import streamlit as st
 
 from config import (

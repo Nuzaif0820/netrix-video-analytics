@@ -1,6 +1,7 @@
 """Dashboard, Video Analysis, Event History, and Settings/About Streamlit screens."""
 
 from pathlib import Path
+import json
 import time
 from typing import Any, Dict, List, Optional, Sequence
 import uuid
@@ -61,18 +62,42 @@ def render_overview_dashboard(repo: NetrixRepository) -> None:
     if LOGO_BANNER_PATH.exists():
         st.image(str(LOGO_BANNER_PATH), use_container_width=True)
 
-    # Pull live session state if available, otherwise compute from persisted DB
+    # Pull live session state if available, otherwise reconstruct from latest persisted session
     last_summary: Optional[Dict[str, Any]] = st.session_state.get("last_run_summary")
     history: List[TimeSeriesPoint] = st.session_state.get("last_history", [])
     class_counts: Dict[str, int] = st.session_state.get("last_class_counts", {})
     line_counts: Dict[str, Dict[str, int]] = st.session_state.get("last_line_counts", {})
 
+    if last_summary is None and latest_session is not None:
+        try:
+            meta_saved = json.loads(latest_session.get("metadata_json") or "{}")
+        except (TypeError, ValueError):
+            meta_saved = {}
+        if meta_saved:
+            last_summary = meta_saved
+            class_counts = meta_saved.get("class_counts", {}) or {}
+            line_counts = meta_saved.get("line_counts", {}) or {}
+            raw_hist = meta_saved.get("history_points", []) or []
+            history = [
+                TimeSeriesPoint(
+                    frame_index=int(pt.get("f", 0)),
+                    timestamp_sec=float(pt.get("t", 0.0)),
+                    frame_detections=int(pt.get("d", 0)),
+                    active_tracks=int(pt.get("a", 0)),
+                    unique_tracks=int(pt.get("u", 0)),
+                    occupancy=int(pt.get("o", 0)),
+                    measured_fps=float(pt.get("fps", 0.0)),
+                    inference_time_ms=float(pt.get("inf", 0.0)),
+                )
+                for pt in raw_hist
+            ]
+
     unique_total = int(last_summary.get("unique_tracks", 0)) if last_summary else 0
     vehicle_total = sum(v for k, v in class_counts.items() if k.lower() in VEHICLE_CLASSES)
     people_total = class_counts.get("person", 0)
-    avg_fps = last_summary.get("avg_fps", 0.0) if last_summary else 0.0
-    avg_inf = last_summary.get("avg_inference_ms", 0.0) if last_summary else 0.0
-    occ_now = history[-1].occupancy if history else 0
+    avg_fps = float(last_summary.get("avg_fps", 0.0)) if last_summary else 0.0
+    avg_inf = float(last_summary.get("avg_inference_ms", 0.0)) if last_summary else 0.0
+    occ_now = history[-1].occupancy if history else int((last_summary or {}).get("last_occupancy", 0))
 
     render_kpi_row(
         [
@@ -358,11 +383,29 @@ def render_video_analysis_screen(
         avg_fps = processed / max(1e-6, time.perf_counter() - run_start)
         avg_inf = sum(inf_times) / len(inf_times) if inf_times else 0.0
         last_cnt = engine.counter.update([], meta.width, meta.height, frame_detections=0)
+        hist_step = max(1, len(engine.history) // 120) if engine.history else 1
+        sampled_history = [
+            {
+                "f": p.frame_index,
+                "t": p.timestamp_sec,
+                "d": p.frame_detections,
+                "a": p.active_tracks,
+                "u": p.unique_tracks,
+                "o": p.occupancy,
+                "fps": p.measured_fps,
+                "inf": p.inference_time_ms,
+            }
+            for p in engine.history[::hist_step]
+        ]
         summary_data = {
             "frames_processed": processed,
             "unique_tracks": last_cnt.unique_track_count,
             "avg_fps": round(avg_fps, 2),
             "avg_inference_ms": round(avg_inf, 2),
+            "last_occupancy": engine.history[-1].occupancy if engine.history else 0,
+            "class_counts": dict(last_cnt.unique_counts_by_class),
+            "line_counts": dict(last_cnt.line_counts),
+            "history_points": sampled_history,
         }
         repo.finish_session(session_id, status=final_status, metadata=summary_data)
         st.session_state["video_run_state"] = final_status
