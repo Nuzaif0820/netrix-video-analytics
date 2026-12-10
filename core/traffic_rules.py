@@ -370,7 +370,7 @@ class TrafficRuleEvaluator:
                 cv2.putText(
                     annotated,
                     f"{lane.name}: {occ} veh",
-                    (int(poly_np[0][0]) + 5, max(22, int(poly_np[0][1]) + 18)),
+                    (int(poly_np[0][0]) + 6, max(42, int(poly_np[0][1]) + 42)),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.5,
                     color,

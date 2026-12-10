@@ -292,6 +292,18 @@ class LiveStreamReader:
 
 def test_stream_connection(source: Union[int, str], timeout_sec: float = 4.0) -> Tuple[bool, str, Optional[Tuple[int, int]]]:
     """Perform a one-shot connection test and return (ok, message, resolution)."""
+    ok, msg, frame = capture_calibration_frame(source, timeout_sec=timeout_sec)
+    if not ok or frame is None:
+        return False, msg, None
+    h, w = frame.shape[:2]
+    return True, msg, (w, h)
+
+
+def capture_calibration_frame(
+    source: Union[int, str],
+    timeout_sec: float = 4.0,
+) -> Tuple[bool, str, Optional[np.ndarray]]:
+    """Capture a single frame from a webcam or RTSP source for calibration preview."""
     val = validate_stream_source(source)
     if not val.valid:
         return False, val.error or "Invalid stream source.", None
@@ -307,7 +319,7 @@ def test_stream_connection(source: Union[int, str], timeout_sec: float = 4.0) ->
         if not ok or frame is None or frame.size == 0:
             return False, f"Opened '{safe_src}' but failed to decode an initial frame.", None
         h, w = frame.shape[:2]
-        return True, f"Connected to '{safe_src}' ({w}x{h}).", (w, h)
+        return True, f"Connected to '{safe_src}' ({w}x{h}).", frame
     except Exception as exc:
         return False, f"Connection error for '{safe_src}': {redact_secrets(str(exc))}", None
     finally:

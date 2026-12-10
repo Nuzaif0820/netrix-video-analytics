@@ -16,6 +16,12 @@ SNAPSHOTS_DIR: Path = DATA_DIR / "snapshots"
 LOGS_DIR: Path = BASE_DIR / "logs"
 DB_PATH: Path = DATA_DIR / "netrix.db"
 CAMERAS_CONFIG_PATH: Path = DATA_DIR / "cameras.json"
+VAULT_PATH: Path = DATA_DIR / "credentials.vault.json"
+
+# Station multi-camera & retention defaults
+MAX_CONCURRENT_CAMERAS = 4
+DEFAULT_LIVE_FRAME_STRIDE = 2
+DEFAULT_SNAPSHOT_RETENTION_DAYS = 14
 
 APP_TITLE = "NETRIX"
 APP_SUBTITLE = "Intelligent Video Analytics & Object Tracking"

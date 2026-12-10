@@ -2,10 +2,17 @@
 
 import csv
 import io
+import os
 from pathlib import Path
+import time
 
 from core.event_engine import AnalyticsEvent
-from database.repository import NetrixRepository, export_events_to_csv
+from database.repository import (
+    NetrixRepository,
+    build_shift_report_html,
+    export_events_to_csv,
+    purge_old_snapshots,
+)
 
 
 def test_sqlite_sessions_cameras_events_and_aggregates(tmp_path: Path) -> None:
@@ -23,15 +30,18 @@ def test_sqlite_sessions_cameras_events_and_aggregates(tmp_path: Path) -> None:
     assert session is not None
     assert session["status"] == "running"
 
-    # Camera credential sanitization check
+    # Camera credential sanitization + location & calibration persistence check
     repo.upsert_camera_source(
         camera_id="cam_1",
         name="North Gate",
         source_type="rtsp",
         raw_url="rtsp://operator:TopSecret99@10.0.0.12:554/h264",
+        location_label="Main Chowk",
     )
+    repo.update_camera_calibration("cam_1", {"preset": "one_way_approach", "frame_stride": 2})
     cams = repo.list_camera_sources()
     assert len(cams) == 1
+    assert cams[0]["location_label"] == "Main Chowk"
     assert "TopSecret99" not in cams[0]["sanitized_url"]
     assert "operator" not in cams[0]["sanitized_url"]
 
@@ -39,6 +49,7 @@ def test_sqlite_sessions_cameras_events_and_aggregates(tmp_path: Path) -> None:
         event_id="evt_a",
         timestamp="2026-11-26T10:00:01+00:00",
         session_id="sess_100",
+        camera_id="cam_1",
         event_type="line_crossing",
         object_class="car",
         track_id=5,
@@ -49,21 +60,36 @@ def test_sqlite_sessions_cameras_events_and_aggregates(tmp_path: Path) -> None:
         event_id="evt_b",
         timestamp="2026-11-26T10:00:02+00:00",
         session_id="sess_100",
+        camera_id="cam_1",
         event_type="zone_enter",
         object_class="person",
         track_id=8,
         confidence=0.93,
         description="Person #8 entered Lobby",
     )
-    repo.insert_events_batch([e1, e2])
+    repo.insert_events_batch([e1, e2], camera_name="North Gate")
 
     car_events = repo.query_events(session_id="sess_100", object_classes=["car"])
     assert len(car_events) == 1
     assert car_events[0]["event_id"] == "evt_a"
+    assert car_events[0]["camera_name"] == "North Gate"
 
-    repo.update_event_review_status("evt_a", "confirmed")
+    repo.update_event_review_status(
+        "evt_a",
+        "confirmed",
+        reviewed_by="Officer A. Khan",
+        review_notes="Verified on gate feed",
+    )
     confirmed = repo.query_events(review_status="confirmed")
     assert len(confirmed) == 1
+    assert confirmed[0]["reviewed_by"] == "Officer A. Khan"
+    assert confirmed[0]["review_notes"] == "Verified on gate feed"
+    assert confirmed[0]["reviewed_at"]
+
+    html_report = build_shift_report_html(confirmed, cams, operator_name="Officer A. Khan")
+    assert "NETRIX Station Shift Handover Report" in html_report
+    assert "Officer A. Khan" in html_report
+    assert "North Gate" in html_report
 
     repo.insert_aggregate(
         session_id="sess_100",
@@ -103,3 +129,20 @@ def test_csv_export_format(tmp_path: Path) -> None:
     assert len(rows) == 1
     assert rows[0]["event_id"] == "evt_csv_1"
     assert rows[0]["object_class"] == "person"
+
+
+def test_snapshot_retention_purge(tmp_path: Path) -> None:
+    snap_dir = tmp_path / "snapshots" / "sess_1"
+    snap_dir.mkdir(parents=True)
+    old_file = snap_dir / "old.jpg"
+    new_file = snap_dir / "new.jpg"
+    old_file.write_bytes(b"jpg")
+    new_file.write_bytes(b"jpg")
+
+    old_ts = time.time() - (20 * 86400)
+    os.utime(old_file, (old_ts, old_ts))
+
+    deleted = purge_old_snapshots(retention_days=14, snapshots_dir=tmp_path / "snapshots")
+    assert deleted == 1
+    assert not old_file.exists()
+    assert new_file.exists()

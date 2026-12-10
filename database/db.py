@@ -33,6 +33,14 @@ def db_session(db_path: Path | str = DB_PATH) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _ensure_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+    """Add new columns idempotently to existing SQLite tables during upgrades."""
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    for col_name, col_def in columns.items():
+        if col_name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def};")
+
+
 def init_db(db_path: Path | str = DB_PATH) -> None:
     """Initialize NETRIX SQLite tables and indexes idempotently."""
     with db_session(db_path) as conn:
@@ -52,10 +60,12 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             CREATE TABLE IF NOT EXISTS camera_sources (
                 camera_id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
+                location_label TEXT NOT NULL DEFAULT '',
                 source_type TEXT NOT NULL,
                 sanitized_url TEXT NOT NULL,
                 config_json TEXT NOT NULL DEFAULT '{}',
                 enabled INTEGER NOT NULL DEFAULT 1,
+                last_status TEXT NOT NULL DEFAULT 'idle',
                 created_at TEXT NOT NULL
             );
 
@@ -63,6 +73,7 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
                 event_id TEXT PRIMARY KEY,
                 session_id TEXT NOT NULL,
                 camera_id TEXT,
+                camera_name TEXT,
                 timestamp TEXT NOT NULL,
                 event_type TEXT NOT NULL,
                 object_class TEXT NOT NULL,
@@ -71,6 +82,9 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
                 description TEXT NOT NULL,
                 evidence_path TEXT,
                 review_status TEXT NOT NULL DEFAULT 'unreviewed',
+                reviewed_by TEXT,
+                reviewed_at TEXT,
+                review_notes TEXT,
                 is_candidate INTEGER NOT NULL DEFAULT 0,
                 metadata_json TEXT NOT NULL DEFAULT '{}',
                 FOREIGN KEY (session_id) REFERENCES analysis_sessions(session_id) ON DELETE CASCADE
@@ -97,4 +111,22 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             CREATE INDEX IF NOT EXISTS idx_aggregates_session ON aggregates(session_id);
             CREATE INDEX IF NOT EXISTS idx_aggregates_bucket ON aggregates(timestamp_bucket);
             """
+        )
+        _ensure_columns(
+            conn,
+            "camera_sources",
+            {
+                "location_label": "TEXT NOT NULL DEFAULT ''",
+                "last_status": "TEXT NOT NULL DEFAULT 'idle'",
+            },
+        )
+        _ensure_columns(
+            conn,
+            "events",
+            {
+                "camera_name": "TEXT",
+                "reviewed_by": "TEXT",
+                "reviewed_at": "TEXT",
+                "review_notes": "TEXT",
+            },
         )

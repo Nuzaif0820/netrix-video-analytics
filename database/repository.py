@@ -1,13 +1,14 @@
 """Parameterized SQLite repository for sessions, camera sources, events, and aggregates."""
 
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from html import escape
 import io
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from config import DB_PATH
+from config import ANALYTICS_DISCLAIMER, DB_PATH, SNAPSHOTS_DIR
 from core.event_engine import AnalyticsEvent
 from database.db import db_session, init_db
 from utils.validation import sanitize_stream_url
@@ -104,6 +105,7 @@ class NetrixRepository:
         raw_url: str,
         config: Optional[Dict[str, Any]] = None,
         enabled: bool = True,
+        location_label: str = "",
     ) -> None:
         """Persist camera metadata with credentials stripped from the stored URL."""
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -112,10 +114,11 @@ class NetrixRepository:
             conn.execute(
                 """
                 INSERT INTO camera_sources
-                    (camera_id, name, source_type, sanitized_url, config_json, enabled, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (camera_id, name, location_label, source_type, sanitized_url, config_json, enabled, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(camera_id) DO UPDATE SET
                     name = excluded.name,
+                    location_label = excluded.location_label,
                     source_type = excluded.source_type,
                     sanitized_url = excluded.sanitized_url,
                     config_json = excluded.config_json,
@@ -124,12 +127,35 @@ class NetrixRepository:
                 (
                     camera_id,
                     name,
+                    location_label.strip(),
                     source_type,
                     sanitized,
                     json.dumps(config or {}),
                     1 if enabled else 0,
                     created_at,
                 ),
+            )
+
+    def get_camera_source(self, camera_id: str) -> Optional[Dict[str, Any]]:
+        with db_session(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT * FROM camera_sources WHERE camera_id = ?",
+                (camera_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def update_camera_calibration(self, camera_id: str, config: Dict[str, Any]) -> None:
+        with db_session(self.db_path) as conn:
+            conn.execute(
+                "UPDATE camera_sources SET config_json = ? WHERE camera_id = ?",
+                (json.dumps(config), camera_id),
+            )
+
+    def update_camera_status(self, camera_id: str, status: str) -> None:
+        with db_session(self.db_path) as conn:
+            conn.execute(
+                "UPDATE camera_sources SET last_status = ? WHERE camera_id = ?",
+                (status, camera_id),
             )
 
     def list_camera_sources(self, only_enabled: bool = False) -> List[Dict[str, Any]]:
@@ -147,26 +173,31 @@ class NetrixRepository:
 
     # --- Events ---
 
-    def insert_event(self, event: AnalyticsEvent) -> None:
-        self.insert_events_batch([event])
+    def insert_event(self, event: AnalyticsEvent, camera_name: Optional[str] = None) -> None:
+        self.insert_events_batch([event], camera_name=camera_name)
 
-    def insert_events_batch(self, events: Sequence[AnalyticsEvent]) -> None:
+    def insert_events_batch(
+        self,
+        events: Sequence[AnalyticsEvent],
+        camera_name: Optional[str] = None,
+    ) -> None:
         if not events:
             return
         with db_session(self.db_path) as conn:
             conn.executemany(
                 """
                 INSERT OR IGNORE INTO events (
-                    event_id, session_id, camera_id, timestamp, event_type,
+                    event_id, session_id, camera_id, camera_name, timestamp, event_type,
                     object_class, track_id, confidence, description,
                     evidence_path, review_status, is_candidate, metadata_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
                         e.event_id,
                         e.session_id,
                         e.camera_id,
+                        camera_name or e.metadata.get("camera_name"),
                         e.timestamp,
                         e.event_type,
                         e.object_class,
@@ -220,11 +251,22 @@ class NetrixRepository:
             rows = conn.execute(sql, tuple(params)).fetchall()
         return [dict(r) for r in rows]
 
-    def update_event_review_status(self, event_id: str, review_status: str) -> None:
+    def update_event_review_status(
+        self,
+        event_id: str,
+        review_status: str,
+        reviewed_by: str = "",
+        review_notes: str = "",
+    ) -> None:
+        reviewed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with db_session(self.db_path) as conn:
             conn.execute(
-                "UPDATE events SET review_status = ? WHERE event_id = ?",
-                (review_status, event_id),
+                """
+                UPDATE events
+                SET review_status = ?, reviewed_by = ?, reviewed_at = ?, review_notes = ?
+                WHERE event_id = ?
+                """,
+                (review_status, reviewed_by.strip(), reviewed_at, review_notes.strip(), event_id),
             )
 
     # --- Aggregates ---
@@ -281,6 +323,7 @@ def export_events_to_csv(
         "timestamp",
         "session_id",
         "camera_id",
+        "camera_name",
         "event_type",
         "object_class",
         "track_id",
@@ -288,6 +331,9 @@ def export_events_to_csv(
         "description",
         "evidence_path",
         "review_status",
+        "reviewed_by",
+        "reviewed_at",
+        "review_notes",
         "is_candidate",
     ]
     buf = io.StringIO()
@@ -301,6 +347,7 @@ def export_events_to_csv(
                 "timestamp": item.timestamp,
                 "session_id": item.session_id,
                 "camera_id": item.camera_id or "",
+                "camera_name": item.metadata.get("camera_name", ""),
                 "event_type": item.event_type,
                 "object_class": item.object_class,
                 "track_id": item.track_id if item.track_id is not None else "",
@@ -308,6 +355,9 @@ def export_events_to_csv(
                 "description": item.description,
                 "evidence_path": item.evidence_path or "",
                 "review_status": item.review_status,
+                "reviewed_by": "",
+                "reviewed_at": "",
+                "review_notes": "",
                 "is_candidate": item.is_candidate,
             }
         else:
@@ -320,3 +370,83 @@ def export_events_to_csv(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(csv_text, encoding="utf-8")
     return csv_text
+
+
+def purge_old_snapshots(
+    retention_days: int,
+    snapshots_dir: Path | str = SNAPSHOTS_DIR,
+) -> int:
+    """Remove evidence JPEG snapshots older than retention_days and return count deleted."""
+    root = Path(snapshots_dir)
+    if not root.exists():
+        return 0
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(0, int(retention_days)))
+    deleted = 0
+    for file_path in root.rglob("*.jpg"):
+        try:
+            mtime = datetime.fromtimestamp(file_path.stat().st_mtime, tz=timezone.utc)
+            if mtime < cutoff:
+                file_path.unlink()
+                deleted += 1
+        except OSError:
+            continue
+    return deleted
+
+
+def build_shift_report_html(
+    events: Sequence[Dict[str, Any]],
+    cameras: Sequence[Dict[str, Any]],
+    operator_name: str = "Station Operator",
+) -> str:
+    """Generate a printable standalone HTML shift handover report for human review."""
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    cam_rows = "".join(
+        f"<tr><td>{escape(str(c.get('name', '')))}</td>"
+        f"<td>{escape(str(c.get('location_label', '')))}</td>"
+        f"<td>{escape(str(c.get('sanitized_url', '')))}</td>"
+        f"<td>{escape(str(c.get('last_status', 'idle')))}</td></tr>"
+        for c in cameras
+    ) or "<tr><td colspan='4'>No saved local cameras.</td></tr>"
+
+    evt_rows = "".join(
+        f"<tr><td>{escape(str(e.get('timestamp', '')))}</td>"
+        f"<td>{escape(str(e.get('camera_name') or e.get('camera_id') or '-'))}</td>"
+        f"<td>{escape(str(e.get('event_type', '')))}</td>"
+        f"<td>{escape(str(e.get('object_class', '')))}</td>"
+        f"<td>{escape(str(e.get('review_status', 'unreviewed')))}</td>"
+        f"<td>{escape(str(e.get('reviewed_by') or '-'))}</td>"
+        f"<td>{escape(str(e.get('description', '')))}</td></tr>"
+        for e in events
+    ) or "<tr><td colspan='7'>No events logged in selected scope.</td></tr>"
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NETRIX Station Shift Handover Report</title>
+<style>
+  body {{ font-family: Segoe UI, Arial, sans-serif; margin: 28px; color: #0f172a; }}
+  h1 {{ margin-bottom: 4px; }}
+  .meta {{ color: #475569; font-size: 0.9rem; margin-bottom: 16px; }}
+  .banner {{ background: #fef3c7; border-left: 4px solid #d97706; padding: 10px 14px; margin-bottom: 18px; font-size: 0.9rem; }}
+  table {{ width: 100%; border-collapse: collapse; margin-top: 10px; margin-bottom: 24px; font-size: 0.86rem; }}
+  th, td {{ border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }}
+  th {{ background: #f1f5f9; }}
+</style>
+</head>
+<body>
+  <h1>NETRIX Station Shift Handover Report</h1>
+  <div class="meta">Generated: {escape(generated_at)} &nbsp;|&nbsp; Prepared by: {escape(operator_name or 'Station Operator')} &nbsp;|&nbsp; Total Events: {len(events)}</div>
+  <div class="banner"><strong>Analytics Notice:</strong> {escape(ANALYTICS_DISCLAIMER)}</div>
+  <h2>Registered Local Cameras</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Location</th><th>Sanitized Source</th><th>Last Status</th></tr></thead>
+    <tbody>{cam_rows}</tbody>
+  </table>
+  <h2>Event &amp; Candidate Alert Log</h2>
+  <table>
+    <thead><tr><th>Timestamp</th><th>Camera</th><th>Type</th><th>Class</th><th>Review Status</th><th>Reviewer</th><th>Description</th></tr></thead>
+    <tbody>{evt_rows}</tbody>
+  </table>
+</body>
+</html>"""

@@ -48,7 +48,13 @@ temp/
 *.pem
 *.key
 secrets/
-*credentials*
+*credentials*.json
+*credentials*.yaml
+*credentials*.yml
+*credentials*.txt
+!core/credentials.py
+!tests/test_credentials.py
+*.vault.json
 cameras.json
 camera_config.json
 *.log

@@ -20,11 +20,13 @@ Modular Python computer-vision platform for offline video detection, **ByteTrack
 - **Unique-Track Counting (`FR-04`):** Separates per-frame detections from deduplicated unique-track counts across classes.
 - **Dashboard & Persistence (`FR-06`, `FR-07`):** Dark charcoal/navy Streamlit dashboard with Start / Pause / Resume / Stop / Reset controls, real-time KPIs, interactive Plotly charts, SQLite storage (`analysis_sessions`, `camera_sources`, `events`, `aggregates`), human-review status updates, and CSV export.
 
-### Spatial, Live Camera & Experimental Traffic Mode (Phase 2)
-- **Virtual Line Crossing:** Direction-aware crossing counts (`in` / `out`) with per-track deduplication.
-- **Polygon Zones & Occupancy:** Frame-relative normalized polygons with class filters, temporal entry/exit confirmation, cooldown windows, and normal/warning/high occupancy thresholds.
-- **Live Camera Subsystem (`FR-08`):** Background `LiveStreamReader` supporting local webcams and RTSP/HTTP streams with a bounded latest-frame buffer, timeouts, automatic reconnects, explicit `offline` / `auth_failed` states, stale-frame detection, and credential-sanitized logging/storage.
-- **Experimental Traffic Rules (`FR-09`):** Calibrated lane polygons with expected flow vectors, wrong-way candidates (temporally confirmed), stop-line crossing candidates, lane congestion/queue proxy, and optional signal-state gating (red-light candidates require a calibrated **and** explicitly validated signal ROI).
+### Spatial, Live Camera & Station Deployment (Phase 2 & Field Readiness)
+- **Multi-Camera Village Station Console:** Background `MultiCameraManager` runs up to 4 local USB/RTSP cameras concurrently across tabs with per-camera frame stride, stream health metrics, and live grid previews.
+- **Encrypted Local Credential Vault:** Camera RTSP URLs and passwords are encrypted at rest via **Windows DPAPI** (`core/credentials.py` -> `data/credentials.vault.json`) and never stored in plaintext in SQLite or logs.
+- **Visual Calibration Studio:** Capture a live calibration frame, select station presets (*Village Entry*, *Two-Way Road*, *One-Way Approach + Stop Line*, *Restricted Zone*), preview polygons/lines/direction vectors before starting, and persist calibration per camera.
+- **Operator Event Triage & Shift Reports:** Review saved evidence snapshots, record officer ID, disposition, and review notes in SQLite, purge expired snapshots by retention days, and export **CSV** or **HTML Shift Handover Reports**.
+- **Virtual Line Crossing & Polygon Zones:** Direction-aware crossing counts with deduplication, temporal confirmation, cooldowns, and normal/warning/high occupancy thresholds.
+- **Experimental Traffic Rules (`FR-09`):** Calibrated lane polygons with expected flow vectors, wrong-way candidates (temporally confirmed), stop-line crossing candidates, lane congestion/queue proxy, and optional validated signal-state gating.
 
 ---
 
@@ -108,11 +110,12 @@ netrix-video-analytics/
    pip install -r requirements.txt
    ```
 
-2. **Launch the Streamlit dashboard:**
+2. **Launch the Station Console (Windows one-click or CLI):**
+   Double-click `launch_netrix.bat` or run:
    ```powershell
    streamlit run app.py
    ```
-   *(On first inference run, Ultralytics downloads the selected YOLO weights such as `yolo11n.pt` locally; weight files are excluded from Git.)*
+   *(Optional RTX / NVIDIA GPU acceleration: run `powershell -ExecutionPolicy Bypass -File scripts\enable_gpu.ps1`. On first inference run, Ultralytics downloads the selected YOLO weights locally; weight files are excluded from Git.)*
 
 3. **Run the automated test suite (no model weights required):**
    ```powershell
@@ -123,7 +126,7 @@ netrix-video-analytics/
 
 ## Measured Performance & Test Summary
 
-- **Automated Tests:** `33 passed` (`tests/test_counter.py`, `tests/test_database.py`, `tests/test_detector.py`, `tests/test_end_to_end.py`, `tests/test_events.py`, `tests/test_geometry.py`, `tests/test_streams.py`, `tests/test_tracker.py`, `tests/test_traffic_rules.py`, `tests/test_validation.py`, `tests/test_video_processor.py`, `tests/test_zones.py`) using synthetic coordinates, fake stream captures, and mocked detections.
+- **Automated Tests:** `37 passed` (`tests/test_camera_manager.py`, `tests/test_counter.py`, `tests/test_credentials.py`, `tests/test_database.py`, `tests/test_detector.py`, `tests/test_end_to_end.py`, `tests/test_events.py`, `tests/test_geometry.py`, `tests/test_streams.py`, `tests/test_tracker.py`, `tests/test_traffic_rules.py`, `tests/test_validation.py`, `tests/test_video_processor.py`, `tests/test_zones.py`) using synthetic coordinates, fake stream captures, and mocked detections.
 - **Measured CPU Benchmark:**
   - **Model:** `yolo11n.pt` + ByteTrack + `AnalyticsEngine`
   - **Device:** CPU baseline (`torch 2.15.0+cpu`, Python 3.14.3, Windows)

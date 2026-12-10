@@ -126,12 +126,27 @@ def validate_video_file(
 
 
 def sanitize_stream_url(url: str) -> str:
-    """Return a stream URL with username and password stripped/masked."""
+    """Return a stream URL with username and password stripped/masked.
+
+    Handles passwords containing special characters such as '#' or '?' before
+    the authority host separator '@'.
+    """
     raw = (url or "").strip()
     if not raw:
         return ""
     if raw.isdigit():
         return f"webcam:{raw}"
+
+    if "://" in raw:
+        scheme, rest = raw.split("://", 1)
+        if scheme.lower() in {"rtsp", "rtsps", "http", "https"}:
+            slash_idx = rest.find("/")
+            authority = rest if slash_idx == -1 else rest[:slash_idx]
+            suffix = "" if slash_idx == -1 else rest[slash_idx:]
+            if "@" in authority:
+                _, hostport = authority.rsplit("@", 1)
+                return f"{scheme}://***:***@{hostport}{suffix}"
+            return raw
 
     parsed = urlparse(raw)
     if not parsed.scheme or not parsed.netloc:
@@ -162,7 +177,8 @@ def validate_stream_source(source: Union[str, int]) -> ValidationResult:
     if raw.isdigit():
         return ValidationResult(valid=True)
 
-    parsed = urlparse(raw)
+    # Parse the credential-sanitized form so passwords with '#' or '?' don't break host parsing
+    parsed = urlparse(sanitize_stream_url(raw))
     if parsed.scheme.lower() not in {"rtsp", "rtsps", "http", "https"}:
         return ValidationResult(
             valid=False,

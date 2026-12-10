@@ -16,14 +16,18 @@ from config import (
     DEFAULT_CONFIDENCE,
     DEFAULT_EVENT_COOLDOWN_SEC,
     DEFAULT_MODEL_NAME,
+    DEFAULT_SNAPSHOT_RETENTION_DAYS,
     LOGO_BANNER_PATH,
+    SNAPSHOTS_DIR,
+    VAULT_PATH,
     VEHICLE_CLASSES,
 )
 from core.analytics import AnalyticsEngine, TimeSeriesPoint
 from core.counter import VirtualLine
+from core.credentials import CredentialVault
 from core.detector import ObjectDetector
 from core.zone_manager import PolygonZone
-from database.repository import NetrixRepository
+from database.repository import NetrixRepository, purge_old_snapshots
 from ui.charts import (
     build_class_distribution_chart,
     build_detections_over_time_chart,
@@ -447,12 +451,13 @@ def render_event_history_screen(repo: NetrixRepository) -> None:
 
 
 def render_settings_about_screen(repo: NetrixRepository) -> None:
-    """Render Settings, System Capabilities, Limitations, and Privacy Guardrails."""
-    render_app_header("Settings & About", source_label="System Config", session_state="ready")
+    """Render Settings, Station Diagnostics, Retention Hygiene, and Privacy Guardrails."""
+    render_app_header("Settings & Station Diagnostics", source_label="System Config", session_state="ready")
 
+    vault = CredentialVault(vault_path=VAULT_PATH)
     col1, col2 = st.columns(2)
     with col1:
-        st.markdown("### Runtime & Hardware")
+        st.markdown("### Runtime & Station Security")
         try:
             import torch
 
@@ -463,10 +468,23 @@ def render_settings_about_screen(repo: NetrixRepository) -> None:
             device_info = "CPU baseline"
 
         st.write(f"- **Compute Device:** `{device_info}` (CUDA available: `{cuda_ok}`)")
+        st.write(f"- **Credential Vault:** `{vault.backend_name}` (`{vault.vault_path}`)")
         st.write(f"- **Default Model:** `{DEFAULT_MODEL_NAME}`")
         st.write(f"- **Available Models:** `{', '.join(AVAILABLE_MODELS)}`")
         st.write(f"- **Supported Classes:** `{', '.join(COCO_ANALYTICS_CLASSES)}`")
         st.write(f"- **SQLite Database:** `{repo.db_path}`")
+
+        st.markdown("### Evidence Retention Policy")
+        ret_days = st.number_input(
+            "Snapshot Retention (days)",
+            min_value=0,
+            max_value=365,
+            value=DEFAULT_SNAPSHOT_RETENTION_DAYS,
+            help="0 deletes all existing snapshots immediately when purged.",
+        )
+        if st.button("Purge Expired Snapshots", use_container_width=True):
+            deleted = purge_old_snapshots(int(ret_days), SNAPSHOTS_DIR)
+            st.success(f"Removed {deleted} expired snapshot file(s) from '{SNAPSHOTS_DIR}'.")
 
     with col2:
         st.markdown("### Privacy & Responsible Use Guardrails")
@@ -475,7 +493,7 @@ def render_settings_about_screen(repo: NetrixRepository) -> None:
             """
             - **No Identity System:** Track IDs are short-term association labels, not personal identities.
             - **Prohibited Capabilities:** No facial recognition, biometrics, emotion inference, license-plate reading, or person profiling.
-            - **Camera Security:** Stream credentials are never stored in plaintext in SQLite or logs.
+            - **Camera Security:** Stream passwords are encrypted locally via Windows DPAPI and never stored in plaintext in SQLite or logs.
             - **Known Limitations:** Occlusion, low light, rain/glare, camera movement, and CPU-only throughput can affect accuracy and FPS.
             """
         )
